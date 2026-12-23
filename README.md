@@ -13,7 +13,7 @@ tailnet example.com  ·  7/9 online  ·  4s ago
 ● build-01    tag:ci         linux    100.64.0.15     relay sea
 ● nas         tag:server     linux    100.64.0.14     direct
 ● pihole      tag:dns        linux    100.64.0.16     idle
-● studio      alice          macOS    100.64.0.12     direct           ██
+● studio      alice          macOS    100.64.0.12     direct
 ● studio-rex  alice          macOS    100.64.0.13     idle                      rex
 ○ bob-laptop  bob            windows  100.64.0.17     offline 3d
 ○ old-ipad    bob            iOS      100.64.0.19     offline 40d
@@ -26,7 +26,7 @@ status     online, active
 path       relay sea
 traffic    rx 50.0K  tx 8.0K
 rex        not detected  (r: check over SSH)
-enter ssh · r rex shell · a add host · p ping · i details · / filter · R rex only · o offline · y copy
+ ⏎ ssh   r rex   i info   p ping   / filter   R rex only   o offline   a add host   y copy
 ```
 
 (That's the built-in demo data. Open the block with `{"demo":true}` to see it
@@ -59,6 +59,17 @@ and 1.1.0-preview.3, on macOS and on Linux (Synology DSM).
   - `a` adds the device to the host list without opening anything. After
     that, `rex -S <device>`, `rex split -H <device>` and Rex for Mac's host
     menu all know it.
+
+### Touch and mouse
+
+Everything works by tapping, for Rex for iOS:
+
+- Tap a device to select it. Tap it again to show or hide its details.
+- The buttons along the bottom run the actions in the table below. On a narrow
+  screen they wrap onto two rows and drop the key hints. A toggle that is on,
+  such as **rex only**, is highlighted.
+- Tap the header to filter.
+- Scroll or swipe to move through the list.
 
 ### Keys
 

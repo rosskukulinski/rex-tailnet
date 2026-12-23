@@ -588,16 +588,17 @@ local function draw_table(self, frame, rows, idx)
   local w = frame.width
   local wide = w >= 100
   local medium = w >= 72
+  local narrow = w < 60 -- a phone
   local columns, header = {}, {}
   local function col(c, title) columns[#columns + 1] = c; header[#header + 1] = s.dim(title) end
   col(1, "")
-  col({ width = "auto", min_width = 10, max_width = 28 }, "device")
+  col({ width = "auto", min_width = 8, max_width = narrow and math.max(8, w - 35) or 28 }, "device")
   if medium then col(14, "owner") end
-  col(8, "os")
+  col(narrow and 7 or 8, "os")
   if wide then col(15, "address") end
-  col(16, "path")
+  col(narrow and 11 or 16, "path")
   if medium then col(8, "traffic") end
-  col(14, "rex")
+  col(narrow and 11 or 14, "rex")
 
   local items = {}
   for _, r in ipairs(rows) do
@@ -624,36 +625,113 @@ local function draw_table(self, frame, rows, idx)
   head:list{ columns = columns, items = { header } }
   if #items == 0 then
     body:print(2, 2, self.cache.peers and "no peers match" or "reading tailnet…")
-    return
+    return nil
   end
-  body:list{ columns = columns, items = items, selected = idx }
+  return body:list{ columns = columns, items = items, selected = idx }
+end
+
+------------------------------------------------------------------------------
+-- Actions. Keys and the tappable buttons both run these.
+
+local function prompt_filter(self)
+  local v = self:input{ title = "Filter devices", value = self.state.filter or "", placeholder = "name, os, owner, tag or address" }
+  if v ~= nil then self.state.filter = trim(v) end
+end
+
+local ACTIONS = {
+  ssh = function(self) local r = selected(self); if r then ssh_to(self, r) end end,
+  rex = function(self) local r = selected(self); if r then add_host(self, r, true) end end,
+  add = function(self) local r = selected(self); if r then add_host(self, r, false) end end,
+  ping = function(self) local r = selected(self); if r then ping(self, r); self.state.detail = true end end,
+  info = function(self) self.state.detail = not self.state.detail end,
+  copy = function(self)
+    local r = selected(self)
+    if r then self:copy(r.dns ~= "" and r.dns or r.name); flash(self, "copied " .. (r.dns ~= "" and r.dns or r.name), "ok") end
+  end,
+  filter = prompt_filter,
+  clear = function(self) self.state.filter = ""; self.state.rex_only = false end,
+  rex_only = function(self) self.state.rex_only = not self.state.rex_only end,
+  offline = function(self) self.state.show_offline = not self.state.show_offline end,
+  refresh = function(self)
+    self.cache.probed = nil
+    load_hosts(self); refresh(self); probe_rex(self)
+    flash(self, "refreshing…", "dim")
+  end,
+  close = function(self) self:close() end,
+}
+
+-- The button bar, most useful first. `on` says whether a toggle is on.
+local BUTTONS = {
+  { action = "ssh", key = "⏎", label = "ssh" },
+  { action = "rex", key = "r", label = "rex" },
+  { action = "info", key = "i", label = "info", on = function(self) return self.state.detail end },
+  { action = "ping", key = "p", label = "ping" },
+  { action = "filter", key = "/", label = "filter", on = function(self) return (self.state.filter or "") ~= "" end },
+  { action = "rex_only", key = "R", label = "rex only", on = function(self) return self.state.rex_only end },
+  { action = "offline", key = "o", label = "offline", on = function(self) return self.state.show_offline end },
+  { action = "add", key = "a", label = "add host" },
+  { action = "copy", key = "y", label = "copy" },
+}
+
+-- Lays the buttons out in rows that fit `width`. Narrow screens, such as a
+-- phone's, drop the key hints and get two rows of plain labels.
+local function layout_buttons(self, width)
+  local with_keys = width >= 90
+  local rows, row, x = {}, {}, 1
+  for _, b in ipairs(BUTTONS) do
+    local text = " " .. (with_keys and (b.key .. " ") or "") .. b.label .. " "
+    local w = rex.text.width(text)
+    if x + w - 1 > width and #row > 0 then
+      rows[#rows + 1] = row; row, x = {}, 1
+    end
+    row[#row + 1] = { b = b, text = text, x1 = x, x2 = x + w - 1, keyw = with_keys and rex.text.width(b.key) or 0 }
+    x = x + w + 1
+  end
+  if #row > 0 then rows[#rows + 1] = row end
+  return rows
+end
+
+local function draw_buttons(self, frame, rows)
+  local btn = rex.tui.style{ bg = "bright_black", fg = "white" }
+  local btn_on = rex.tui.style{ bg = "cyan", fg = "black" }
+  local hits = {}
+  for i, row in ipairs(rows) do
+    for _, c in ipairs(row) do
+      local on = c.b.on and c.b.on(self)
+      frame:print(c.x1, i, (on and btn_on or btn)(c.text))
+      hits[#hits + 1] = { row = i, x1 = c.x1, x2 = c.x2, action = c.b.action }
+    end
+  end
+  return hits
 end
 
 local function draw(self, frame)
   local s = styles()
   local sel, rows, idx = selected(self)
 
+  -- Header: what's shown, or a short message after an action.
   local top, rest = frame:cut_top(1)
-  local online, total = 0, 0
-  for _, r in ipairs(self.cache.peers or {}) do total = total + 1; if r.online then online = online + 1 end end
-  local title = { s.head("tailnet " .. tostring(self.cache.tailnet or "")), s.dim("  ·  "), online .. "/" .. total .. " online" }
-  if self.state.filter and self.state.filter ~= "" then title[#title + 1] = s.dim("  ·  filter "); title[#title + 1] = s.warn(self.state.filter) end
-  if self.state.rex_only then title[#title + 1] = s.rex("  ·  rex only") end
-  if not self.state.show_offline then title[#title + 1] = s.dim("  ·  hiding offline") end
-  if self.cache.updated then title[#title + 1] = s.dim("  ·  " .. ago(now() - self.cache.updated) .. " ago") end
-  top:list{ columns = { "auto" }, items = { { title } } }
-
-  local body, hints = rest:cut_bottom(1) -- pieces come back in screen order
   local fl = self.cache.flash
   if fl and now() - fl.at < 6 then
-    hints:list{ columns = { "auto" }, items = { { (s[fl.style] or s.dim)(fl.text) } } }
+    top:list{ columns = { "auto" }, items = { { (s[fl.style] or s.dim)(fl.text) } } }
   else
-    hints:hints{
-      { key = "enter", label = "ssh" }, { key = "r", label = "rex shell" }, { key = "a", label = "add host" },
-      { key = "p", label = "ping" }, { key = "i", label = "details" }, { key = "/", label = "filter" },
-      { key = "R", label = "rex only" }, { key = "o", label = "offline" }, { key = "y", label = "copy" },
-    }
+    local online, total = 0, 0
+    for _, r in ipairs(self.cache.peers or {}) do total = total + 1; if r.online then online = online + 1 end end
+    local title = { s.head("tailnet " .. tostring(self.cache.tailnet or "")), s.dim("  ·  "), online .. "/" .. total .. " online" }
+    if self.state.filter and self.state.filter ~= "" then title[#title + 1] = s.dim("  ·  filter "); title[#title + 1] = s.warn(self.state.filter) end
+    if self.state.rex_only then title[#title + 1] = s.rex("  ·  rex only") end
+    if not self.state.show_offline then title[#title + 1] = s.dim("  ·  hiding offline") end
+    if self.cache.updated then title[#title + 1] = s.dim("  ·  " .. ago(now() - self.cache.updated) .. " ago") end
+    top:list{ columns = { "auto" }, items = { { title } } }
   end
+
+  -- Buttons along the bottom, which a tap or click runs.
+  local brows = layout_buttons(self, frame.width)
+  local body, bar = rest:cut_bottom(#brows)
+  local hits = draw_buttons(self, bar, brows)
+  local bar_top = frame.height - #brows
+  for _, h in ipairs(hits) do h.y = bar_top + h.row end
+  self.cache.hits = hits
 
   if self.cache.error then
     local e, b2 = body:cut_top(2)
@@ -661,9 +739,10 @@ local function draw(self, frame)
     body = b2
   end
 
+  local tablepart = body
   if self.state.detail and sel then
     local lines = detail_lines(self, sel)
-    local tablepart, detail
+    local detail
     if body.width >= 130 then
       tablepart, detail = body:cut_right(56)
     else
@@ -672,14 +751,36 @@ local function draw(self, frame)
     end
     local _, dbody = detail:cut_top(1)
     dbody:list{ columns = { 10, "auto" }, items = lines }
-    draw_table(self, tablepart, rows, idx)
-  else
-    draw_table(self, body, rows, idx)
   end
+  self.cache.list = draw_table(self, tablepart, rows, idx)
+  self.cache.list_rows = rows
+end
+
+-- Taps and clicks: the header filters, a button runs its action, a row is
+-- selected, and a tap on the row that is already selected shows its details.
+local function on_mouse(self, ev)
+  local b = tostring(ev.button or "")
+  if b:find("up", 1, true) then move(self, -3); return end
+  if b:find("down", 1, true) then move(self, 3); return end
+  if ev.kind ~= "press" or (b ~= "left" and b ~= "") then return end
+  local x, y = ev.x or 0, ev.y or 0
+  if y == 1 then prompt_filter(self); return end
+  for _, h in ipairs(self.cache.hits or {}) do
+    if y == h.y and x >= h.x1 and x <= h.x2 then ACTIONS[h.action](self); return end
+  end
+  local l, rows = self.cache.list, self.cache.list_rows
+  if not l or not rows then return end
+  local i = l:at(x, y)
+  local r = i and rows[i]
+  if not r then return end
+  if self.state.sel == r.id then self.state.detail = not self.state.detail
+  else self.state.sel = r.id end
 end
 
 ------------------------------------------------------------------------------
 -- The block type.
+
+local function act(name) return function(self) ACTIONS[name](self) end end
 
 rex.block_type{
   name = FLAVOR,
@@ -695,12 +796,14 @@ rex.block_type{
       refresh(self)
       self:every(interval, function() refresh(self) end)
       self:every(tonumber(self.options.probe_every) or 60, function() probe_rex(self); load_hosts(self) end)
-      self:every(1, function() self:redraw() end) -- keeps "updated Ns ago" and flashes current
+      self:every(1, function() self:redraw() end) -- keeps "updated Ns ago" and messages current
     end
     if self.options.demo then start() else find_tools(self, start) end
   end,
 
   draw = draw,
+
+  on = { mouse = on_mouse },
 
   keys = {
     j = function(self) move(self, 1) end,
@@ -714,28 +817,18 @@ rex.block_type{
     pagedown = function(self) move(self, 10) end,
     pageup = function(self) move(self, -10) end,
 
-    enter = function(self) local r = selected(self); if r then ssh_to(self, r) end end,
-    r = function(self) local r = selected(self); if r then add_host(self, r, true) end end,
-    a = function(self) local r = selected(self); if r then add_host(self, r, false) end end,
-    p = function(self) local r = selected(self); if r then ping(self, r); self.state.detail = true end end,
-    i = function(self) self.state.detail = not self.state.detail end,
-    y = function(self)
-      local r = selected(self)
-      if r then self:copy(r.dns ~= "" and r.dns or r.name); flash(self, "copied " .. (r.dns ~= "" and r.dns or r.name), "ok") end
-    end,
-    ["/"] = function(self)
-      local v = self:input{ title = "Filter devices", value = self.state.filter or "", placeholder = "name, os, owner, tag or address" }
-      if v ~= nil then self.state.filter = trim(v) end
-    end,
-    escape = function(self) self.state.filter = ""; self.state.rex_only = false end,
-    R = function(self) self.state.rex_only = not self.state.rex_only end,
-    o = function(self) self.state.show_offline = not self.state.show_offline end,
-    u = function(self)
-      self.cache.probed = nil
-      load_hosts(self); refresh(self); probe_rex(self)
-      flash(self, "refreshing…", "dim")
-    end,
-    q = function(self) self:close() end,
+    enter = act("ssh"),
+    r = act("rex"),
+    a = act("add"),
+    p = act("ping"),
+    i = act("info"),
+    y = act("copy"),
+    ["/"] = act("filter"),
+    escape = act("clear"),
+    R = act("rex_only"),
+    o = act("offline"),
+    u = act("refresh"),
+    q = act("close"),
   },
 }
 
