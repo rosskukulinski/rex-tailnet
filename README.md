@@ -105,7 +105,7 @@ rex.plugin{ name = "tailnet", module = "tailnet" }
 
 ## Open it
 
-- In Rex for Mac: **Open Tailnet** in the command palette (from the action
+- In Rex for Mac or iOS: **Open Tailnet** in the command palette (from the action
   that `examples/init.lua` adds). Bind it to a key with
   `rex.bind("ctrl+b>t", "tailnet_open")`.
 - From a terminal in Rex: `rex block new io.github.rosskukulinski.tailnet.peers`
