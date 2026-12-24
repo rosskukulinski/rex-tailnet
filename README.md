@@ -158,6 +158,45 @@ Pass them as JSON after the flavor, as in
   `tailscale status` leaves them out. So are Mullvad exit nodes, unless you
   pass `{"mullvad":true}`.
 
+## Testing
+
+Three tiers, all in [`tests/`](tests). [`test.yml`](.github/workflows/test.yml)
+runs the first two on every push and pull request, and weekly against the
+newest Rex preview.
+
+- **Unit** (`tests/unit/run.lua`): the plugin's logic in a stock Lua 5.1 or
+  LuaJIT, with Rex stubbed out. Covers parsing `tailscale status`, sorting,
+  filtering, host matching, Rex detection and the button layout.
+
+  ```sh
+  luajit tests/unit/run.lua
+  ```
+
+- **Integration** (`tests/integration/test_plugin.py`): the plugin in a real,
+  headless Rex server, driven the way a client drives it. Tests send key
+  presses and taps, and read the screen back as text. Fake `tailscale`, `curl`
+  and `rex` programs (`tests/fakes`) serve a fixture tailnet, so it needs no
+  network. A second Rex server stands in for a remote Rex host. CI runs it on
+  Linux and macOS against Rex 1.1.0-preview.2, preview.3 and the newest
+  preview.
+
+  ```sh
+  REX_BIN=$(command -v rex) python3 -m unittest discover -s tests/integration -v
+  ```
+
+- **Live** (`tests/integration/test_live.py`): the same harness against a real
+  tailnet and the real `tailscale` CLI. [`live.yml`](.github/workflows/live.yml)
+  joins the runner to a tailnet as an ephemeral `tag:ci` node. It needs a
+  Tailscale OAuth client in the `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET`
+  secrets. Run it from any machine on a tailnet with:
+
+  ```sh
+  LIVE_TAILNET=1 python3 -m unittest discover -s tests/integration -p 'test_live.py' -v
+  ```
+
+`sh tests/test_install.sh` tests the installer. `tests/ci/install-rex.sh`
+downloads a pinned or current Rex and checks its sha256.
+
 ## Not affiliated
 
 This is a personal project. It is not made by, or affiliated with,

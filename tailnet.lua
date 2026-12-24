@@ -285,6 +285,11 @@ local function host_for(self, r)
       if names[endpoint_host(ep)] then return h end
     end
   end
+  -- A host whose endpoint names nothing on the tailnet, such as a Unix socket
+  -- or an SSH alias, still matches by its label.
+  for _, h in ipairs(self.cache.hosts or {}) do
+    if tostring(h.label or ""):lower() == r.name:lower() then return h end
+  end
   return nil
 end
 
@@ -308,16 +313,17 @@ end
 -- Each name is pinned to the peer's Tailscale IP with --resolve, so the probe
 -- works on machines whose Tailscale doesn't do MagicDNS, such as Synology's.
 local PROBE = [[
+curl=$1; shift
 while [ $# -ge 2 ]; do
   h=$1; ip=$2; shift 2
-  ( c=$(curl -s --connect-timeout 1 -m 1.5 --resolve "$h:443:$ip" -o /dev/null -w '%{http_code}' "https://$h/api/control" 2>/dev/null); echo "$h ${c:-000}" ) &
+  ( c=$("$curl" -s --connect-timeout 1 -m 1.5 --resolve "$h:443:$ip" -o /dev/null -w '%{http_code}' "https://$h/api/control" 2>/dev/null); echo "$h ${c:-000}" ) &
 done
 wait
 ]]
 
 local function probe_rex(self)
   if self.cache.probing or self.options.probe == false or self.options.demo then return end
-  local targets = {}
+  local targets = { self.options.curl or "curl" }
   for _, r in ipairs(self.cache.peers or {}) do
     local ip4
     for _, ip in ipairs(r.ips) do if ip:find("^%d+%.%d+%.%d+%.%d+$") then ip4 = ip; break end end
@@ -326,7 +332,7 @@ local function probe_rex(self)
       targets[#targets + 1] = ip4
     end
   end
-  if #targets == 0 then return end
+  if #targets == 1 then return end
   self.cache.probing = true
   sh(self, PROBE, targets, function(res)
     self.cache.probing = false
@@ -346,7 +352,9 @@ end
 
 local FIND = [[
 ts="$1"; shift
-if [ -n "$ts" ] && [ -x "$ts" ]; then echo "ts=$ts"
+if [ -n "$ts" ]; then
+  # An explicit path is used as given, or reported missing.
+  [ -x "$ts" ] && echo "ts=$ts"
 else
   for p in "$@"; do case "$p" in rex:*) continue;; esac; if [ -x "$p" ]; then echo "ts=$p"; break; fi; done
   command -v tailscale >/dev/null 2>&1 && echo "ts=$(command -v tailscale)"
@@ -356,6 +364,7 @@ command -v curl >/dev/null 2>&1 && echo "curl=yes"
 ]]
 
 local function find_tools(self, done)
+  if self.options.rex then self.cache.rex = self.options.rex end
   local args = { self.options.tailscale or "" }
   for _, p in ipairs(TAILSCALE_PATHS) do args[#args + 1] = p end
   for _, p in ipairs(REX_PATHS) do args[#args + 1] = "rex:" .. p end
@@ -378,7 +387,9 @@ local function refresh(self)
   end
   if self.cache.refreshing then return end
   if not self.cache.ts then
-    self.cache.error = "tailscale CLI not found. Set the block's \"tailscale\" option to its path."
+    self.cache.error = self.options.tailscale
+      and ("tailscale CLI not found at " .. tostring(self.options.tailscale))
+      or "tailscale CLI not found. Set the block's \"tailscale\" option to its path."
     self:redraw()
     return
   end
@@ -832,4 +843,17 @@ rex.block_type{
   },
 }
 
-return { version = VERSION, flavor = FLAVOR }
+-- The internals are returned for the unit tests in tests/unit; Rex ignores
+-- what a plugin module returns.
+return {
+  version = VERSION,
+  flavor = FLAVOR,
+  _internal = {
+    short_name = short_name, human_bytes = human_bytes, ago = ago, sparkline = sparkline,
+    endpoint_host = endpoint_host, owner_of = owner_of, path_of = path_of,
+    build_peers = build_peers, host_for = host_for, rex_of = rex_of,
+    visible = visible, selected = selected, move = move,
+    layout_buttons = layout_buttons, demo_status = demo_status,
+    ACTIONS = ACTIONS, BUTTONS = BUTTONS,
+  },
+}

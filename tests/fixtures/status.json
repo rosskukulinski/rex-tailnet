@@ -1,0 +1,65 @@
+{
+  "Version": "1.106.5-fixture",
+  "BackendState": "Running",
+  "MagicDNSSuffix": "fixture.ts.net",
+  "CurrentTailnet": { "Name": "example.com", "MagicDNSSuffix": "fixture.ts.net", "MagicDNSEnabled": true },
+  "Self": {
+    "ID": "nSelf", "HostName": "runner", "DNSName": "runner.fixture.ts.net.", "OS": "linux",
+    "UserID": 1, "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"], "Online": true, "Active": false,
+    "CurAddr": "", "Relay": "sea", "RxBytes": 0, "TxBytes": 0
+  },
+  "User": {
+    "1": { "ID": 1, "LoginName": "alice@example.com", "DisplayName": "Alice" },
+    "2": { "ID": 2, "LoginName": "bob@example.com", "DisplayName": "Bob" }
+  },
+  "Peer": {
+    "nodekey:studio": {
+      "ID": "n1", "HostName": "studio", "DNSName": "studio.fixture.ts.net.", "OS": "macOS",
+      "UserID": 1, "TailscaleIPs": ["100.64.0.12", "fd7a:115c:a1e0::12"], "Online": true, "Active": true,
+      "CurAddr": "192.168.1.41:41641", "Relay": "sea", "RxBytes": 7340032, "TxBytes": 1048576,
+      "LastSeen": "0001-01-01T00:00:00Z", "sshHostKeys": ["ssh-ed25519 AAAAfixture"]
+    },
+    "nodekey:studio-rex": {
+      "ID": "n2", "HostName": "studio-rex", "DNSName": "studio-rex.fixture.ts.net.", "OS": "macOS",
+      "UserID": 1, "TailscaleIPs": ["100.64.0.13"], "Online": true, "Active": false,
+      "CurAddr": "", "Relay": "sea", "RxBytes": 0, "TxBytes": 0, "LastSeen": "0001-01-01T00:00:00Z"
+    },
+    "nodekey:nas": {
+      "ID": "n3", "HostName": "nas", "DNSName": "nas.fixture.ts.net.", "OS": "linux",
+      "UserID": 1, "Tags": ["tag:server"], "TailscaleIPs": ["100.64.0.14"], "Online": true, "Active": true,
+      "CurAddr": "192.168.1.40:41641", "Relay": "sea", "RxBytes": 912384, "TxBytes": 204800,
+      "ExitNodeOption": true, "LastSeen": "0001-01-01T00:00:00Z"
+    },
+    "nodekey:build-01": {
+      "ID": "n4", "HostName": "build-01", "DNSName": "build-01.fixture.ts.net.", "OS": "linux",
+      "UserID": 1, "Tags": ["tag:ci"], "TailscaleIPs": ["100.64.0.15"], "Online": true, "Active": true,
+      "CurAddr": "", "Relay": "sea", "RxBytes": 51200, "TxBytes": 8192, "LastSeen": "0001-01-01T00:00:00Z"
+    },
+    "nodekey:edge": {
+      "ID": "n5", "HostName": "edge", "DNSName": "edge.fixture.ts.net.", "OS": "linux",
+      "UserID": 1, "Tags": ["tag:edge"], "TailscaleIPs": ["100.64.0.16"], "Online": true, "Active": true,
+      "CurAddr": "", "Relay": "fra", "PeerRelay": "100.64.0.14:7777", "RxBytes": 4096, "TxBytes": 4096,
+      "LastSeen": "0001-01-01T00:00:00Z"
+    },
+    "nodekey:bob-laptop": {
+      "ID": "n6", "HostName": "bob-laptop", "DNSName": "bob-laptop.fixture.ts.net.", "OS": "windows",
+      "UserID": 2, "TailscaleIPs": ["100.64.0.17"], "Online": false, "Active": false,
+      "CurAddr": "", "Relay": "", "RxBytes": 0, "TxBytes": 0, "LastSeen": "2026-12-20T12:00:00Z"
+    },
+    "nodekey:old-ipad": {
+      "ID": "n7", "HostName": "old-ipad", "DNSName": "old-ipad.fixture.ts.net.", "OS": "iOS",
+      "UserID": 2, "TailscaleIPs": ["100.64.0.18"], "Online": false, "Active": false,
+      "CurAddr": "", "Relay": "", "RxBytes": 0, "TxBytes": 0, "LastSeen": "2026-11-01T12:00:00Z"
+    },
+    "nodekey:funnel": {
+      "ID": "n8", "HostName": "funnel-ingress-node", "DNSName": "funnel-ingress-node.fixture.ts.net.", "OS": "",
+      "UserID": 9, "Tags": ["tag:ingress"], "TailscaleIPs": ["100.64.0.19"], "Online": true, "Active": false,
+      "CurAddr": "", "Relay": "par", "ShareeNode": true, "LastSeen": "0001-01-01T00:00:00Z"
+    },
+    "nodekey:mullvad": {
+      "ID": "n9", "HostName": "us-sea-wg-001", "DNSName": "us-sea-wg-001.mullvad.ts.net.", "OS": "",
+      "UserID": 9, "Tags": ["tag:mullvad-exit-node"], "TailscaleIPs": ["100.64.0.20"], "Online": true,
+      "Active": false, "CurAddr": "", "Relay": "", "ExitNodeOption": true, "LastSeen": "0001-01-01T00:00:00Z"
+    }
+  }
+}

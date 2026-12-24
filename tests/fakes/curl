@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stand-in for curl in the Rex probe. Answers 426, as a Rex server does, for
+# each host listed in rex-hosts.txt next to it, and 404 for the others.
+dir=$(cd "$(dirname "$0")" && pwd)
+echo "curl $*" >>"$dir/calls.log"
+for a; do
+	case "$a" in
+	https://*/api/control)
+		h=${a#https://}; h=${h%%/*}
+		if grep -qx "$h" "$dir/rex-hosts.txt" 2>/dev/null; then printf 426; else printf 404; fi
+		exit 0
+		;;
+	esac
+done
+exit 2

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Stand-in for the tailscale CLI.
+
+Serves status.json (copied next to it from tests/fixtures) and logs each call
+to calls.log. Like the macOS Tailscale binary, it refuses to act as a CLI when
+neither TERM nor SHLVL is set. A shell script couldn't check that, because the
+shell sets SHLVL itself. A file named `fail` next to it makes every call fail.
+"""
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+term, shlvl = os.environ.get("TERM", ""), os.environ.get("SHLVL", "")
+with open(os.path.join(here, "calls.log"), "a") as log:
+    log.write(f"tailscale TERM={term} SHLVL={shlvl} {' '.join(args)}\n")
+
+if not term and not shlvl:
+    sys.stderr.write("The Tailscale GUI failed to start: (Tailscale.CLIError error 3.)\n")
+    sys.exit(1)
+if os.path.exists(os.path.join(here, "fail")):
+    sys.stderr.write("fake tailscale: backend not running\n")
+    sys.exit(1)
+
+if args[:1] == ["status"]:
+    with open(os.path.join(here, "status.json")) as f:
+        sys.stdout.write(f.read())
+elif args[:1] == ["ping"]:
+    target = args[-1]
+    if target in ("100.64.0.12", "studio"):
+        print("pong from studio (100.64.0.12) via 192.168.1.41:41641 in 3ms")
+    else:
+        sys.stderr.write(f'ping "{target}" timed out\n')
+        sys.exit(1)
+else:
+    sys.stderr.write(f"fake tailscale: unsupported command {args[:1]}\n")
+    sys.exit(2)

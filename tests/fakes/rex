@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stand-in for the rex CLI in the plugin's SSH check. A host listed in
+# ssh-rex-hosts.txt next to it runs Rex; any other host has no Rex.
+dir=$(cd "$(dirname "$0")" && pwd)
+echo "rex $*" >>"$dir/calls.log"
+for a; do
+	case "$a" in
+	ssh://*)
+		h=${a#ssh://}
+		if grep -qx "$h" "$dir/ssh-rex-hosts.txt" 2>/dev/null; then
+			echo '{"rex_version":"1.1.0-fake","platform":"linux_amd64","api_revision":64}'
+			exit 0
+		fi
+		echo "Error: ssh: connect to host $h port 22: Connection refused" >&2
+		exit 1
+		;;
+	esac
+done
+echo "fake rex: no ssh:// server given" >&2
+exit 2

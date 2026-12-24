@@ -1,0 +1,51 @@
+name: live tailnet
+
+# Runs the plugin against a real tailnet. The runner joins it as an ephemeral
+# node tagged tag:ci, through a Tailscale OAuth client. Needs:
+#
+# - secrets TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET: an OAuth client with the
+#   auth_keys scope that may create tag:ci devices;
+# - tailnet policy that defines tag:ci and lets it reach what the tests use;
+# - optionally, variables LIVE_PING_TARGET and LIVE_REX_HOST (see
+#   tests/integration/test_live.py).
+#
+# It only runs when started by hand, or weekly once the repository variable
+# LIVE_ENABLED is "true".
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: github.event_name == 'workflow_dispatch' || vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join the tailnet
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Install Rex
+        run: echo "REX_BIN=$(tests/ci/install-rex.sh preview "$RUNNER_TEMP/rex")" >> "$GITHUB_ENV"
+      - name: Live tests
+        env:
+          LIVE_TAILNET: "1"
+          LIVE_PING_TARGET: ${{ vars.LIVE_PING_TARGET }}
+          LIVE_REX_HOST: ${{ vars.LIVE_REX_HOST }}
+          KEEP_TMP: "1"
+        run: python3 -m unittest discover -s tests/integration -p 'test_live.py' -v
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-logs
+          path: /tmp/rt*/*.log
+          if-no-files-found: ignore

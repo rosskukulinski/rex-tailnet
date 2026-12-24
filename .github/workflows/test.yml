@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, against the newest Rex preview, to catch changes in its
+  # experimental block API.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: lint, unit and install tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua
+        run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1 luajit
+      - name: shellcheck
+        run: shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/fakes/curl tests/fakes/rex
+      - name: Unit tests (Lua 5.1)
+        run: lua5.1 tests/unit/run.lua
+      - name: Unit tests (LuaJIT)
+        run: luajit tests/unit/run.lua
+      - name: install.sh
+        run: sh tests/test_install.sh
+
+  integration:
+    name: integration (${{ matrix.os }}, Rex ${{ matrix.rex }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        # The oldest supported preview, the current pin, and the newest build
+        # on the preview channel.
+        rex: [1.1.0-preview.2, 1.1.0-preview.3, preview]
+    runs-on: ${{ matrix.os }}
+    # A new preview can break the experimental API before this plugin catches
+    # up. That shows as a failed job, but doesn't block pull requests.
+    continue-on-error: ${{ matrix.rex == 'preview' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rex ${{ matrix.rex }}
+        run: echo "REX_BIN=$(tests/ci/install-rex.sh '${{ matrix.rex }}' "$RUNNER_TEMP/rex")" >> "$GITHUB_ENV"
+      - name: Integration tests
+        env:
+          KEEP_TMP: "1"
+        run: python3 -m unittest discover -s tests/integration -v
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}-${{ matrix.rex }}
+          path: |
+            /tmp/rt*/*.log
+            /tmp/rt*/fakes/calls.log
+          if-no-files-found: ignore

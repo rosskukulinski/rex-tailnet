@@ -38,8 +38,10 @@ echo "installed $CONFIG_DIR/tailnet.lua"
 if [ -f "$CONFIG_FILE" ] && grep -q 'module *= *"tailnet"' "$CONFIG_FILE"; then
 	echo "$CONFIG_FILE already loads the plugin"
 else
+	blank=""
+	[ -s "$CONFIG_FILE" ] && blank=yes
 	{
-		[ -s "$CONFIG_FILE" ] && echo
+		[ -n "$blank" ] && echo
 		echo "-- rex-tailnet (https://github.com/rosskukulinski/rex-tailnet)"
 		fetch examples/init.lua | sed -n '/^rex.plugin/,$p'
 	} >>"$CONFIG_FILE"
