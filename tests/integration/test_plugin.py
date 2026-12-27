@@ -141,6 +141,14 @@ def fake_options(**extra):
     return o
 
 
+def serve_status(status):
+    """Makes the fake tailscale serve this status, swapped in whole because blocks keep reading it."""
+    path = os.path.join(S["fakes"], "status.json")
+    with open(path + ".new", "w") as f:
+        json.dump(status, f)
+    os.replace(path + ".new", path)
+
+
 def calls():
     try:
         with open(os.path.join(S["fakes"], "calls.log")) as f:
@@ -560,6 +568,21 @@ class TestFailures(RexTailnetTest):
         finally:
             os.remove(flag)
         b.wait_text("6/8 online", timeout=10)
+
+    def test_logged_out_is_shown_until_tailscale_runs(self):
+        with open(os.path.join(ROOT, "tests", "fixtures", "status.json")) as f:
+            fixture = json.load(f)
+        self.addCleanup(serve_status, fixture)
+        serve_status(dict(
+            fixture, BackendState="NeedsLogin", Peer=None, User=None, CurrentTailnet=None,
+            Self=dict(fixture["Self"], Online=False)))
+        b = self.open()
+        t = b.wait_text("Tailscale is logged out (NeedsLogin). Run `tailscale up` on this machine.")
+        self.assertIn("0/1 online", t)
+        self.assertNotIn("1/1 online", t)
+        serve_status(fixture)
+        t = b.wait_text("6/8 online")
+        self.assertNotIn("logged out", t)
 
 
 class TestAction(RexTailnetTest):
