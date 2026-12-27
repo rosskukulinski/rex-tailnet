@@ -11,32 +11,42 @@ or Tailscale.
 ## Build and test
 
 CI is `.github/workflows/test.yml`, on every push to `main` and every pull
-request (and weekly against the newest Rex preview). Run the same commands
-from the repository root before you push:
+request (and weekly against the newest Rex preview). Its steps call the same
+make targets, so change a command in the `Makefile`, not in the workflow. Run
+this from the repository root before you push:
 
 ```sh
-shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex
-lua5.1 tests/unit/run.lua        # CI runs both interpreters; locally run
-luajit tests/unit/run.lua        # whichever you have (brew: luajit)
-sh tests/test_install.sh
-sh tests/unit/coverage.sh        # needs luajit and git
-REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
+make test
 ```
 
-- Job `lint, unit and install tests` runs all but the last. Its summary shows
-  the unit test coverage of `tailnet.lua`, and the `unit-coverage` artifact is
-  the line-by-line report. There is no minimum, and code that only the
-  integration tests run counts as missed. Job
-  `integration (<os>, Rex <version>)` runs the last one on Ubuntu and macOS
-  against Rex 1.1.0-preview.2, 1.1.0-preview.3 and the newest `preview`. The
-  `preview` jobs are `continue-on-error`: a red one means Rex changed, and
+| Target | Covers |
+| --- | --- |
+| `make lint` | `shellcheck` on the shell scripts. List new ones in the `Makefile`. |
+| `make unit` | The plugin's logic, in `lua5.1` and `luajit`, whichever you have (brew: luajit). CI runs both. |
+| `make install-test` | `install.sh`. |
+| `make integration` | The plugin in a real Rex, one process per test class. |
+| `make test` | All of the above. |
+| `make coverage` | Unit test coverage. Needs luajit, git and, the first time, network. |
+
+- Job `lint, unit and install tests` runs all but `make integration`. Its
+  summary shows the unit test coverage of `tailnet.lua`, and the
+  `unit-coverage` artifact is the line-by-line report. There is no minimum,
+  and code that only the integration tests run counts as missed. Job
+  `integration (<os>, Rex <version>)` runs `make integration` on Ubuntu and
+  macOS against Rex 1.1.0-preview.2, 1.1.0-preview.3 and the newest `preview`.
+  The `preview` jobs are `continue-on-error`: a red one means Rex changed, and
   doesn't block a merge, but say so in the PR if you see it.
-- The integration suite needs a **preview** Rex. A stable `rex` (1.0.x) on
-  your PATH fails every test with `unknown shorthand flag: 's' in -s`. Get
-  one with `tests/ci/install-rex.sh 1.1.0-preview.3 /tmp/rex-preview`, which
-  prints the binary's path to use as `REX_BIN`. The suite takes about a
-  minute and needs no tailnet or network: it starts two throwaway Rex servers
-  under `/tmp/rt*` with fake `tailscale`, `curl` and `rex` programs.
+- The integration suite needs a **preview** Rex, and stops with one error on
+  anything older than 1.1.0-preview.2, such as a stable `rex` (1.0.x).
+  `make integration` downloads 1.1.0-preview.3 to `.rex/` once. To test another
+  version, get it with `tests/ci/install-rex.sh 1.1.0-preview.2 /tmp/rex-p2`,
+  which prints the binary's path, and pass that as `REX_BIN`.
+- The suite needs no tailnet or network: each class starts two throwaway Rex
+  servers under `/tmp/rt*` with fake `tailscale`, `curl` and `rex` programs.
+  `JOBS` sets how many classes run at once (default: half the CPUs). The tests
+  have fixed sleeps, so try `make integration JOBS=1` before you call a failure
+  real. To run one test:
+  `REX_BIN=.rex/1.1.0-preview.3/rex PYTHONPATH=tests/integration python3 -m unittest -v test_plugin.TestKeys`
 - What gates a merge: the `main` ruleset requires one status check,
   `agent-dispatch/merge-gate`. It goes green only after the reviewer agent
   approves and the `test.yml` jobs are green, so treat `lint, unit and
@@ -62,6 +72,8 @@ REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
   CLI (`format` reads the screen as text, `input` sends keys, `block.event`
   taps). `tests/fakes/` and `tests/fixtures/status.json` stand in for the
   tailnet. `test_live.py` reuses the harness against a real one.
+  `parallel.py` is the one-process-per-class runner, and `test_harness.py`
+  tests it and the Rex version check.
 - `tests/integration/rex_client.py`: a small client that streams a block, so
   the harness's blocks count as watched (see below).
 - `tests/ci/install-rex.sh`: pinned Rex downloads, sha256-checked. Supporting
@@ -113,9 +125,8 @@ REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 
 ## Definition of done
 
-- The commands under Build and test pass locally, including the integration
-  suite against a preview Rex, and the PR body says which you ran and with
-  which Rex version.
+- `make test` passes locally, and the PR body says which targets you ran and
+  with which Rex version.
 - Behaviour changes come with tests: pure logic in `tests/unit/run.lua`,
   anything that draws or calls Rex in `tests/integration/test_plugin.py`.
 - `shellcheck` is clean; no `.pyc` or `__pycache__` files added.
