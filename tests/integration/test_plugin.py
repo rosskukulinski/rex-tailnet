@@ -12,6 +12,7 @@ So the tests need no tailnet and no network, and run on a stock GitHub runner.
 
 Tests drive blocks the way a client does, and read what they draw:
 
+- stream the block, so that Rex draws it as promptly as it does for an app;
 - resize, then `format` to read the screen as text;
 - `input` for key presses, and `block.event` mouse events for taps.
 
@@ -30,6 +31,8 @@ import tempfile
 import time
 import unittest
 import uuid
+
+from rex_client import Watcher
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 REX = os.environ.get("REX_BIN", "rex")
@@ -141,6 +144,14 @@ def fake_options(**extra):
     return o
 
 
+def serve_status(status):
+    """Makes the fake tailscale serve this status, swapped in whole because blocks keep reading it."""
+    path = os.path.join(S["fakes"], "status.json")
+    with open(path + ".new", "w") as f:
+        json.dump(status, f)
+    os.replace(path + ".new", path)
+
+
 def calls():
     try:
         with open(os.path.join(S["fakes"], "calls.log")) as f:
@@ -157,9 +168,11 @@ class Block:
         created = json.loads(rex("new", self.session, "--json"))
         self.session_id = created["session_id"]
         self.anchor = created["initial_windows"][0]["block_ids"][0]
+        self.opened = time.time()
         out = rex("block", "new", "-s", self.session, "-b", self.anchor, FLAVOR,
                   json.dumps(options if options is not None else fake_options()))
         self.id = out.strip().splitlines()[-1]
+        self.watcher = Watcher(S["sock"], self.session_id, self.id)
         self.resize(cols, rows)
 
     def resize(self, cols, rows):
@@ -226,6 +239,7 @@ class Block:
         return json.loads(rex("block", "ls", "-s", self.session, "--json"))["blocks"]
 
     def close(self):
+        self.watcher.close()
         rex("kill", self.session, check=False)
 
 
@@ -334,6 +348,35 @@ class TestRendering(RexTailnetTest):
         t = b.wait_text("tailnet example.com")
         self.assertIn("workstation", t)
         self.assertIn("studio-rex", t)
+
+
+class TestFirstDraw(RexTailnetTest):
+    def test_shows_the_tailnet_within_300_ms_of_opening(self):
+        # The best of a few opens, so that a busy machine doesn't fail this. A
+        # draw that waits for a timer is late every time.
+        times = []
+        for _ in range(5):
+            b = self.open()
+            while "6/8 online" not in b.text() and time.time() - b.opened < 5:
+                time.sleep(0.01)
+            times.append(time.time() - b.opened)
+            if times[-1] < 0.3:
+                return
+            b.close()
+        self.fail(f"the tailnet took {', '.join(f'{t:.2f}' for t in times)} s to show")
+
+    def test_header_has_no_counts_before_the_first_read(self):
+        slow = os.path.join(S["tmp"], "slow-tailscale")
+        with open(slow, "w") as f:
+            f.write(f'#!/bin/sh\nsleep 1\nexec "{S["fakes"]}/tailscale" "$@"\n')
+        os.chmod(slow, 0o755)
+        b = self.open(fake_options(tailscale=slow))
+        headers = []
+        while not headers or ("6/8 online" not in headers[-1] and time.time() - b.opened < 10):
+            headers.append(b.screen()[0])
+        self.assertEqual(headers[0], "reading tailnet…")
+        self.assertIn("6/8 online", headers[-1])
+        self.assertFalse([h for h in headers if "0/0" in h])
 
 
 class TestRexDiscovery(RexTailnetTest):
@@ -566,7 +609,8 @@ class TestOpening(RexTailnetTest):
 class TestFailures(RexTailnetTest):
     def test_missing_tailscale(self):
         b = self.open(fake_options(tailscale="/nonexistent/tailscale"))
-        b.wait_text("tailscale CLI not found at /nonexistent/tailscale")
+        t = b.wait_text("tailscale CLI not found at /nonexistent/tailscale")
+        self.assertNotIn("0/0 online", t)
 
     def test_tailscale_failure_is_shown(self):
         flag = os.path.join(S["fakes"], "fail")
@@ -575,9 +619,25 @@ class TestFailures(RexTailnetTest):
             b = self.open()
             b.wait_text("tailscale status failed")
             self.assertIn("backend not running", b.text())
+            self.assertNotIn("0/0 online", b.text())
         finally:
             os.remove(flag)
         b.wait_text("6/8 online", timeout=10)
+
+    def test_logged_out_is_shown_until_tailscale_runs(self):
+        with open(os.path.join(ROOT, "tests", "fixtures", "status.json")) as f:
+            fixture = json.load(f)
+        self.addCleanup(serve_status, fixture)
+        serve_status(dict(
+            fixture, BackendState="NeedsLogin", Peer=None, User=None, CurrentTailnet=None,
+            Self=dict(fixture["Self"], Online=False)))
+        b = self.open()
+        t = b.wait_text("Tailscale is logged out (NeedsLogin). Run `tailscale up` on this machine.")
+        self.assertIn("0/1 online", t)
+        self.assertNotIn("1/1 online", t)
+        serve_status(fixture)
+        t = b.wait_text("6/8 online")
+        self.assertNotIn("logged out", t)
 
 
 class TestAction(RexTailnetTest):

@@ -22,7 +22,7 @@ jobs:
       - name: Install Lua
         run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1 luajit
       - name: shellcheck
-        run: shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/fakes/curl tests/fakes/rex
+        run: shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex
       - name: Unit tests (Lua 5.1)
         run: lua5.1 tests/unit/run.lua
       - name: Unit tests (LuaJIT)
@@ -33,6 +33,17 @@ jobs:
         run: luajit tests/unit/properties.lua
       - name: install.sh
         run: sh tests/test_install.sh
+      # Informational: there is no minimum.
+      - name: Unit test coverage
+        run: |
+          sh tests/unit/coverage.sh
+          cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: coverage/tailnet.lua.txt
+          if-no-files-found: error
 
   integration:
     name: integration (${{ matrix.os }}, Rex ${{ matrix.rex }})

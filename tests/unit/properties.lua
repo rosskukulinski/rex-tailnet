@@ -88,13 +88,15 @@ local function peer()
   }
 end
 
+local BACKEND_STATES = { "", "NeedsLogin", "Stopped", "Starting", "NeedsMachineAuth", "InUseOtherUser" }
+
 local function status()
   local users, peers = {}, {}
   for i = 0, 3 do users[tostring(i)] = maybe({ LoginName = maybe(pick({ "", "alice@example.com", "bob", "@" })) }) end
   -- IDs come from a small range, so that a second document shares some devices.
   for _ = 1, int(0, 10) do peers["nodekey:" .. int(1, 12)] = peer() end
   return {
-    BackendState = maybe("Running"), MagicDNSSuffix = maybe("fixture.ts.net"),
+    BackendState = maybe(chance(70) and "Running" or pick(BACKEND_STATES)), MagicDNSSuffix = maybe("fixture.ts.net"),
     CurrentTailnet = maybe({ Name = maybe("example.com") }),
     Self = maybe(peer()), User = maybe(users), Peer = maybe(peers),
   }
@@ -182,8 +184,11 @@ local function check_status(input)
   for _, st in ipairs({ input.first, input.second }) do
     T.build_peers(self, st)
     local rows = check_visible(self, st)
+    local backend = st.BackendState or ""
+    local running = backend == "" or backend == "Running"
     check(#rows == #self.cache.peers, "visible shows %d of %d devices", #rows, #self.cache.peers)
     for _, r in ipairs(rows) do
+      if r.self then check(r.online == running, "this device's online is %s in state %q", tostring(r.online), backend) end
       check(#r.hist <= 24, "%d traffic samples", #r.hist)
       for _, v in ipairs(r.hist) do check(v >= 0, "negative traffic %s", tostring(v)) end
       -- Any address of a device, as an endpoint, finds it.

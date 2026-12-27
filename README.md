@@ -180,6 +180,11 @@ newest Rex preview.
   luajit tests/unit/properties.lua 42
   ```
 
+  `sh tests/unit/coverage.sh` runs `run.lua` under
+  [luacov](https://github.com/lunarmodules/luacov) and writes a line-by-line
+  report to `coverage/`. CI shows the total in the job summary. It covers the
+  unit tests only: code that only the integration tests run counts as missed.
+
 - **Integration** (`tests/integration/test_plugin.py`): the plugin in a real,
   headless Rex server, driven the way a client drives it. Tests send key
   presses and taps, and read the screen back as text. Fake `tailscale`, `curl`
