@@ -15,14 +15,18 @@ request (and weekly against the newest Rex preview). Run the same commands
 from the repository root before you push:
 
 ```sh
-shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/fakes/curl tests/fakes/rex
+shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex
 lua5.1 tests/unit/run.lua        # CI runs both interpreters; locally run
 luajit tests/unit/run.lua        # whichever you have (brew: luajit)
 sh tests/test_install.sh
+sh tests/unit/coverage.sh        # needs luajit and git
 REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 ```
 
-- Job `lint, unit and install tests` runs the first four. Job
+- Job `lint, unit and install tests` runs all but the last. Its summary shows
+  the unit test coverage of `tailnet.lua`, and the `unit-coverage` artifact is
+  the line-by-line report. There is no minimum, and code that only the
+  integration tests run counts as missed. Job
   `integration (<os>, Rex <version>)` runs the last one on Ubuntu and macOS
   against Rex 1.1.0-preview.2, 1.1.0-preview.3 and the newest `preview`. The
   `preview` jobs are `continue-on-error`: a red one means Rex changed, and
@@ -53,6 +57,7 @@ REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 - `install.sh`: the `curl | sh` installer, POSIX sh, tested by
   `tests/test_install.sh` with `env -i` and `PATH=/usr/bin:/bin`.
 - `tests/unit/run.lua`: pure logic under a stub `rex` global, stock Lua 5.1.
+  `coverage.sh` beside it runs the same tests under a pinned luacov.
 - `tests/integration/test_plugin.py`: drives real blocks through the `rex`
   CLI (`format` reads the screen as text, `input` sends keys, `block.event`
   taps). `tests/fakes/` and `tests/fixtures/status.json` stand in for the
