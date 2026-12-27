@@ -74,6 +74,8 @@ make test
   tailnet. `test_live.py` reuses the harness against a real one.
   `parallel.py` is the one-process-per-class runner, and `test_harness.py`
   tests it and the Rex version check.
+- `tests/integration/rex_client.py`: a small client that streams a block, so
+  the harness's blocks count as watched (see below).
 - `tests/ci/install-rex.sh`: pinned Rex downloads, sha256-checked. Supporting
   a new preview means adding its commit and hashes there and to the matrix.
 
@@ -98,6 +100,11 @@ make test
   callback is killed when the callback returns, so nothing can be polled
   across callbacks. Keep commands short (status reads take milliseconds, the
   probe at most ~1.5 s) and don't add background work.
+- **Rex draws unwatched blocks about once a second** (preview.3 and later),
+  whatever `self:redraw()` or a timer asks for. A block is watched while a
+  client streams its data, as the apps do and the `rex` CLI doesn't. Time
+  drawing through the harness's `Block`, which watches its block, not with
+  bare CLI calls.
 - **`rex.call` and `rex.session.*` return `nil, err`**, and they can't run
   inside `pcall`. Check the result and report failures with `flash(...)`.
 - **The server has no `TERM` or `SHLVL`** when Rex for Mac starts it, and the
