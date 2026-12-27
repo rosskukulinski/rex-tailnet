@@ -27,6 +27,10 @@ jobs:
         run: lua5.1 tests/unit/run.lua
       - name: Unit tests (LuaJIT)
         run: luajit tests/unit/run.lua
+      - name: Property tests (Lua 5.1)
+        run: lua5.1 tests/unit/properties.lua
+      - name: Property tests (LuaJIT)
+        run: luajit tests/unit/properties.lua
       - name: install.sh
         run: sh tests/test_install.sh
 

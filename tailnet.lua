@@ -112,7 +112,10 @@ local function endpoint_host(ep)
   ep = ep:gsub("^%a[%w+.-]*://", "")   -- scheme
   ep = ep:gsub("^[^@/]*@", "")          -- user@
   ep = ep:gsub("/.*$", "")              -- path
-  ep = ep:gsub(":%d+$", "")             -- port
+  -- An address with two or more colons and no brackets is IPv6 without a port.
+  if ep:find("^%[") or not ep:find(":.*:") then
+    ep = ep:gsub(":%d+$", "")           -- port
+  end
   ep = ep:gsub("^%[(.*)%]$", "%1")      -- [ipv6]
   return (ep:gsub("%.$", ""))
 end
@@ -280,6 +283,7 @@ local function host_for(self, r)
   local names = { [r.name:lower()] = true, [r.dns:lower()] = true }
   if r.hostname then names[tostring(r.hostname):lower()] = true end
   for _, ip in ipairs(r.ips) do names[ip:lower()] = true end
+  names[""] = nil -- a device with no MagicDNS name isn't every Unix socket's
   for _, h in ipairs(self.cache.hosts or {}) do
     for _, ep in ipairs(h.endpoints or {}) do
       if names[endpoint_host(ep)] then return h end
@@ -465,8 +469,17 @@ local function split_shell(self, command, label)
   if not ok then flash(self, "couldn't open a split: " .. tostring(err), "bad") end
 end
 
+-- A device with no MagicDNS name goes by the HostName it reports itself, which
+-- ssh would read as an option if it starts with "-". Refuses such a name.
+local function ssh_safe(self, r)
+  if r.name:sub(1, 1) ~= "-" then return true end
+  flash(self, "can't use SSH with " .. r.name .. ": the name starts with -", "bad")
+  return false
+end
+
 local function ssh_to(self, r)
   if r.self then flash(self, "that's this device", "warn"); return end
+  if not ssh_safe(self, r) then return end
   split_shell(self, { "ssh", r.name }, r.name)
 end
 
@@ -536,6 +549,7 @@ local function add_host(self, r, then_open)
     added(put_host(self, r, r.dns), "tailnet")
     return
   end
+  if not ssh_safe(self, r) then return end
   verify_ssh(self, r, function(ok, info)
     if ok then added(put_host(self, r, "ssh://" .. r.name), "ssh, " .. info)
     else flash(self, "no Rex server found on " .. r.name .. ": " .. tostring(info), "bad") end

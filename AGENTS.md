@@ -18,11 +18,12 @@ from the repository root before you push:
 shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/fakes/curl tests/fakes/rex
 lua5.1 tests/unit/run.lua        # CI runs both interpreters; locally run
 luajit tests/unit/run.lua        # whichever you have (brew: luajit)
+luajit tests/unit/properties.lua # same, in both; takes an optional seed
 sh tests/test_install.sh
 REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 ```
 
-- Job `lint, unit and install tests` runs the first four. Job
+- Job `lint, unit and install tests` runs all but the last one. Job
   `integration (<os>, Rex <version>)` runs the last one on Ubuntu and macOS
   against Rex 1.1.0-preview.2, 1.1.0-preview.3 and the newest `preview`. The
   `preview` jobs are `continue-on-error`: a red one means Rex changed, and
@@ -53,6 +54,10 @@ REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 - `install.sh`: the `curl | sh` installer, POSIX sh, tested by
   `tests/test_install.sh` with `env -i` and `PATH=/usr/bin:/bin`.
 - `tests/unit/run.lua`: pure logic under a stub `rex` global, stock Lua 5.1.
+- `tests/unit/properties.lua`: checks on generated status documents and host
+  endpoints, from a fixed seed. A new status field that the plugin reads
+  belongs in its generator too.
+- `tests/unit/stub.lua`: the stub `rex` that both load.
 - `tests/integration/test_plugin.py`: drives real blocks through the `rex`
   CLI (`format` reads the screen as text, `input` sends keys, `block.event`
   taps). `tests/fakes/` and `tests/fixtures/status.json` stand in for the
@@ -93,7 +98,7 @@ REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
   use `shell_quote` only where a string is unavoidable.
 - **Unit tests run in stock Lua 5.1 and LuaJIT.** No `goto`, no `//`, no
   `utf8` library, no 5.3-only string functions. When `tailnet.lua` starts
-  using a new `rex.*` function, the stub in `tests/unit/run.lua` needs it too.
+  using a new `rex.*` function, the stub in `tests/unit/stub.lua` needs it too.
 - **Screen tests are positional.** `row_of`, the column checks and the phone
   layout test read the drawn text, so changing columns, widths or the button
   bar means updating those assertions (and `tests/fixtures/status.json` if a

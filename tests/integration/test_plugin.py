@@ -544,6 +544,24 @@ class TestOpening(RexTailnetTest):
         b.type("r")
         b.wait_text("no Rex server found on edge", timeout=15)
 
+    def test_a_name_that_ssh_would_read_as_an_option_is_refused(self):
+        # A copy of the fakes, with one device that has no MagicDNS name.
+        fakes = os.path.join(S["tmp"], "fakes-option")
+        shutil.copytree(S["fakes"], fakes, ignore=shutil.ignore_patterns("calls.log"))
+        with open(os.path.join(fakes, "status.json"), "w") as f:
+            json.dump({"BackendState": "Running", "CurrentTailnet": {"Name": "example.com"}, "Peer": {
+                "nodekey:odd": {"HostName": "-oProxyCommand=x", "DNSName": "", "Online": True}}}, f)
+        b = self.open(fake_options(**{t: os.path.join(fakes, t) for t in ("tailscale", "curl", "rex")}))
+        b.ready()
+        before = len(b.blocks())
+        for press in (lambda: b.key("enter"), lambda: b.type("r")):
+            press()
+            b.wait_text("can't use SSH with -oProxyCommand=x")
+            b.wait_for(lambda t: "can't use SSH" not in t, what="message gone")
+        self.assertEqual(len(b.blocks()), before)
+        with open(os.path.join(fakes, "calls.log")) as f:
+            self.assertNotIn("ssh://", f.read())
+
 
 class TestFailures(RexTailnetTest):
     def test_missing_tailscale(self):

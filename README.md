@@ -172,6 +172,14 @@ newest Rex preview.
   luajit tests/unit/run.lua
   ```
 
+  `tests/unit/properties.lua` checks the same logic on thousands of generated
+  status documents and host endpoints. It uses a fixed seed; pass a number to
+  try another:
+
+  ```sh
+  luajit tests/unit/properties.lua 42
+  ```
+
 - **Integration** (`tests/integration/test_plugin.py`): the plugin in a real,
   headless Rex server, driven the way a client drives it. Tests send key
   presses and taps, and read the screen back as text. Fake `tailscale`, `curl`

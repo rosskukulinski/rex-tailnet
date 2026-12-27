@@ -9,104 +9,8 @@
 local ROOT = (arg and arg[0] or "tests/unit/run.lua"):gsub("tests/unit/run%.lua$", "")
 if ROOT == "" then ROOT = "./" end
 
-------------------------------------------------------------------------------
--- A small JSON decoder, enough for the fixture.
-
-local function json_decode(str)
-  local pos = 1
-  local function ws() pos = str:find("[^%s]", pos) or #str + 1 end
-  local value
-  local function err(msg) error(("json: %s at %d"):format(msg, pos)) end
-  local function str_lit()
-    local out, i = {}, pos + 1
-    while true do
-      local c = str:sub(i, i)
-      if c == "" then err("unterminated string") end
-      if c == '"' then pos = i + 1; return table.concat(out) end
-      if c == "\\" then
-        local e = str:sub(i + 1, i + 1)
-        local map = { n = "\n", t = "\t", r = "\r", b = "\b", f = "\f", ["/"] = "/", ["\\"] = "\\", ['"'] = '"' }
-        if e == "u" then out[#out + 1] = "?"; i = i + 6
-        else out[#out + 1] = map[e] or e; i = i + 2 end
-      else out[#out + 1] = c; i = i + 1 end
-    end
-  end
-  function value()
-    ws()
-    local c = str:sub(pos, pos)
-    if c == "{" then
-      local t = {}; pos = pos + 1; ws()
-      if str:sub(pos, pos) == "}" then pos = pos + 1; return t end
-      while true do
-        ws(); local k = str_lit(); ws()
-        if str:sub(pos, pos) ~= ":" then err("expected :") end
-        pos = pos + 1; t[k] = value(); ws()
-        local d = str:sub(pos, pos); pos = pos + 1
-        if d == "}" then return t end
-        if d ~= "," then err("expected , or }") end
-      end
-    elseif c == "[" then
-      local t = {}; pos = pos + 1; ws()
-      if str:sub(pos, pos) == "]" then pos = pos + 1; return t end
-      while true do
-        t[#t + 1] = value(); ws()
-        local d = str:sub(pos, pos); pos = pos + 1
-        if d == "]" then return t end
-        if d ~= "," then err("expected , or ]") end
-      end
-    elseif c == '"' then return str_lit()
-    elseif str:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
-    elseif str:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
-    elseif str:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
-    else
-      local num = str:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
-      if not num or num == "" then err("unexpected " .. c) end
-      pos = pos + #num; return tonumber(num)
-    end
-  end
-  return value()
-end
-
-------------------------------------------------------------------------------
--- The stub `rex`. Spans are tables, so tests can read the text and style back.
-
-local NOW = 1798000000 -- 2026-12-23T08:26:40Z, fixed so "ago" is predictable
-
-local function utf8_len(s)
-  local _, n = tostring(s):gsub("[^\128-\191]", "")
-  return n
-end
-
-local declared = {}
-rex = {
-  block_type = function(spec) declared[#declared + 1] = spec end,
-  tui = {
-    style = function(st)
-      return setmetatable({ style = st }, { __call = function(self, text) return { text = text, style = self.style } end })
-    end,
-    text_view = function(t) return t end,
-  },
-  time = {
-    now = function() return NOW end,
-    parse = function(s)
-      local y, mo, d, h, mi, se = s:match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-      if not y then error("bad time " .. s) end
-      -- Days from civil, so the stub needs no timezone handling.
-      y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
-      if mo <= 2 then y = y - 1 end
-      local era = math.floor(y / 400)
-      local yoe = y - era * 400
-      local doy = math.floor((153 * (mo + (mo > 2 and -3 or 9)) + 2) / 5) + d - 1
-      local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-      local days = era * 146097 + doe - 719468
-      return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(se)
-    end,
-    format = function(t) return "2026-12-20T12:00:00Z" end,
-  },
-  text = { width = utf8_len },
-  json = { decode = json_decode },
-}
-
+local stub = dofile(ROOT .. "tests/unit/stub.lua")
+local json_decode, utf8_len, declared = stub.json_decode, stub.utf8_len, stub.declared
 local mod = dofile(ROOT .. "tailnet.lua")
 local T = mod._internal
 
@@ -206,6 +110,14 @@ test("endpoint_host strips scheme, user, port, path and brackets", function()
   eq(T.endpoint_host("unix:///tmp/rex.sock"), "")
 end)
 
+test("endpoint_host keeps all of a bare IPv6 address", function()
+  eq(T.endpoint_host("fd7a:115c:a1e0::13"), "fd7a:115c:a1e0::13")
+  eq(T.endpoint_host("ssh://ross@fd7a:115c:a1e0::13/"), "fd7a:115c:a1e0::13")
+  eq(T.endpoint_host("::1"), "::1")
+  eq(T.endpoint_host("[fd7a:115c:a1e0::13]"), "fd7a:115c:a1e0::13")
+  eq(T.endpoint_host("[fd7a:115c:a1e0::13]:7297"), "fd7a:115c:a1e0::13")
+end)
+
 test("path_of: direct, peer relay, DERP relay, idle, offline", function()
   eq((T.path_of({ Online = true, CurAddr = "1.2.3.4:41641" })), "direct")
   eq((T.path_of({ Online = true, CurAddr = "", PeerRelay = "x" })), "peer relay")
@@ -282,10 +194,19 @@ test("host_for matches a host by MagicDNS name, short name, address or label", f
   eq(T.host_for(self, nas).id, "h2", "short name in an ssh URL")
   self.cache.hosts = { { id = "h3", label = "x", endpoints = { "tailnet://100.64.0.15:7297" } } }
   eq(T.host_for(self, build).id, "h3", "address")
+  self.cache.hosts = { { id = "h6", label = "x", endpoints = { "fd7a:115c:a1e0::12" } } }
+  eq(T.host_for(self, studio).id, "h6", "bare IPv6 address")
   self.cache.hosts = { { id = "h4", label = "Build-01", endpoints = { "unix:///tmp/rex.sock" } } }
   eq(T.host_for(self, build).id, "h4", "label")
   self.cache.hosts = { { id = "h5", label = "other", endpoints = { "elsewhere.example.com" } } }
   eq(T.host_for(self, build), nil, "no match")
+end)
+
+test("host_for doesn't match a device with no MagicDNS name to a Unix socket", function()
+  local self = new_self()
+  T.build_peers(self, { Peer = { p = { HostName = "odd", DNSName = "", Online = true } } })
+  self.cache.hosts = { { id = "h1", label = "other", endpoints = { "unix:///tmp/rex.sock" } } }
+  eq(T.host_for(self, by_name(self, "odd")), nil)
 end)
 
 test("rex_of prefers this server, then a host, then the probe, then SSH", function()
@@ -314,6 +235,30 @@ test("move and selected clamp to the visible rows and follow the device", functi
   eq(T.selected(self).name, "studio", "selection survives a filter that keeps it")
   self.state.filter = "nas"
   eq(T.selected(self).name, "nas", "falls back to the first row")
+end)
+
+-- Runs an action on the only peer, and returns what it asked Rex to run.
+local function run_action(action, peer)
+  local self = new_self()
+  T.build_peers(self, { Peer = { p = peer } })
+  self.cache.rex = "/bin/rex"
+  local first = #stub.calls + 1
+  T.ACTIONS[action](self)
+  return self, stub.calls[first]
+end
+
+test("ssh opens a split that runs ssh with the device's name", function()
+  local _, call = run_action("ssh", { HostName = "x", DNSName = "nas.fixture.ts.net.", Online = true })
+  eq(call.fn, "new_split")
+  eq(table.concat(call.arg.layout.options.command, " "), "ssh nas")
+end)
+
+test("a device name that ssh would read as an option is refused", function()
+  for _, action in ipairs({ "ssh", "rex", "add" }) do
+    local self, call = run_action(action, { HostName = "-oProxyCommand=x", DNSName = "", Online = true })
+    eq(call, nil, action .. " runs nothing")
+    ok(self.cache.flash.text:find("starts with -", 1, true), action .. " says why")
+  end
 end)
 
 test("layout_buttons fits every width, and wraps on a phone", function()
