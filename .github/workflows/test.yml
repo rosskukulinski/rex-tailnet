@@ -22,21 +22,17 @@ jobs:
       - name: Install Lua
         run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1 luajit
       - name: shellcheck
-        run: shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex
+        run: make lint
       - name: Unit tests (Lua 5.1)
-        run: lua5.1 tests/unit/run.lua
+        run: make unit LUA=lua5.1
       - name: Unit tests (LuaJIT)
-        run: luajit tests/unit/run.lua
-      - name: Property tests (Lua 5.1)
-        run: lua5.1 tests/unit/properties.lua
-      - name: Property tests (LuaJIT)
-        run: luajit tests/unit/properties.lua
+        run: make unit LUA=luajit
       - name: install.sh
-        run: sh tests/test_install.sh
+        run: make install-test
       # Informational: there is no minimum.
       - name: Unit test coverage
         run: |
-          sh tests/unit/coverage.sh
+          make coverage
           cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the coverage report
         uses: actions/upload-artifact@v4
@@ -66,7 +62,7 @@ jobs:
       - name: Integration tests
         env:
           KEEP_TMP: "1"
-        run: python3 -m unittest discover -s tests/integration -v
+        run: make integration
       - name: Upload server logs
         if: failure()
         uses: actions/upload-artifact@v4
