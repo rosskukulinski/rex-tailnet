@@ -726,9 +726,15 @@ local function draw(self, frame)
   if fl and now() - fl.at < 6 then
     top:list{ columns = { "auto" }, items = { { (s[fl.style] or s.dim)(fl.text) } } }
   else
-    local online, total = 0, 0
-    for _, r in ipairs(self.cache.peers or {}) do total = total + 1; if r.online then online = online + 1 end end
-    local title = { s.head("tailnet " .. tostring(self.cache.tailnet or "")), s.dim("  ·  "), online .. "/" .. total .. " online" }
+    local title
+    if self.cache.updated then
+      local online, total = 0, 0
+      for _, r in ipairs(self.cache.peers or {}) do total = total + 1; if r.online then online = online + 1 end end
+      title = { s.head("tailnet " .. tostring(self.cache.tailnet or "")), s.dim("  ·  "), online .. "/" .. total .. " online" }
+    else
+      -- Nothing to count until a status read has worked.
+      title = { s.head(self.cache.error and "tailnet" or "reading tailnet…") }
+    end
     if self.state.filter and self.state.filter ~= "" then title[#title + 1] = s.dim("  ·  filter "); title[#title + 1] = s.warn(self.state.filter) end
     if self.state.rex_only then title[#title + 1] = s.rex("  ·  rex only") end
     if not self.state.show_offline then title[#title + 1] = s.dim("  ·  hiding offline") end
