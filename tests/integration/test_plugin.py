@@ -17,6 +17,7 @@ Tests drive blocks the way a client does, and read what they draw:
 
 Run from the repository root:
 
+    make integration            # downloads a Rex, one process per class
     REX_BIN=/path/to/rex python3 -m unittest discover -s tests/integration -v
 
 REX_BIN defaults to `rex` on PATH. It needs Rex Server 1.1.0-preview.2 or later.
@@ -24,6 +25,7 @@ REX_BIN defaults to `rex` on PATH. It needs Rex Server 1.1.0-preview.2 or later.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -80,7 +82,30 @@ def start_server(name, config, extra_env=None):
     raise RuntimeError(f"rex server {name} did not start")
 
 
+def too_old(version):
+    """Whether `rex version` output names a Rex from before the block API. Unknown formats pass."""
+    m = re.match(r"rex v?(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?", version)
+    if not m:
+        return False
+    release = tuple(int(n) for n in m.group(1, 2, 3))
+    return release < (1, 1, 0) or (release == (1, 1, 0) and m.group(4) is not None and int(m.group(4)) < 2)
+
+
+def check_rex_version():
+    need = "the integration tests need Rex 1.1.0-preview.2 or later (`make integration` downloads one)"
+    try:
+        p = subprocess.run([REX, "version"], capture_output=True, text=True, timeout=30)
+    except OSError as e:
+        raise RuntimeError(f"can't run REX_BIN={REX!r} ({e.strerror}): {need}") from None
+    if p.returncode != 0:
+        raise RuntimeError(f"`{REX} version` failed ({p.returncode}): {need}")
+    if too_old(p.stdout):
+        raise RuntimeError(f"{REX} is {p.stdout.splitlines()[0]}: {need}")
+
+
 def setUpModule():
+    check_rex_version()
+
     # Unix socket paths are limited to about 100 bytes, so keep this short.
     S["tmp"] = tempfile.mkdtemp(prefix="rt", dir="/tmp")
     d = S["tmp"]

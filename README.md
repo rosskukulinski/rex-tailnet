@@ -164,15 +164,20 @@ Three tiers, all in [`tests/`](tests). [`test.yml`](.github/workflows/test.yml)
 runs the first two on every push and pull request, and weekly against the
 newest Rex preview.
 
+```sh
+make test          # lint, unit, installer and integration tests
+make integration   # or one of them: lint, unit, install-test, integration
+```
+
+That needs `shellcheck`, `python3`, and `luajit` or `lua5.1`. The first run
+downloads Rex 1.1.0-preview.3 to `.rex/`, and nothing else uses the network.
+
 - **Unit** (`tests/unit/run.lua`): the plugin's logic in a stock Lua 5.1 or
   LuaJIT, with Rex stubbed out. Covers parsing `tailscale status`, sorting,
   filtering, host matching, Rex detection and the button layout.
 
-  ```sh
-  luajit tests/unit/run.lua
-  ```
-
-  `sh tests/unit/coverage.sh` runs them under
+  `make unit` runs them in each interpreter you have, and
+  `make unit LUA=lua5.1` in one. `make coverage` runs them under
   [luacov](https://github.com/lunarmodules/luacov) and writes a line-by-line
   report to `coverage/`. CI shows the total in the job summary. It covers the
   unit tests only: code that only the integration tests run counts as missed.
@@ -185,9 +190,10 @@ newest Rex preview.
   Linux and macOS against Rex 1.1.0-preview.2, preview.3 and the newest
   preview.
 
-  ```sh
-  REX_BIN=$(command -v rex) python3 -m unittest discover -s tests/integration -v
-  ```
+  `make integration` runs each test class in its own process, half as many at
+  once as you have CPUs. `make integration JOBS=1` runs them one by one, which
+  helps if a busy machine makes them flaky. `REX_BIN=/path/to/rex` tests with
+  another Rex, 1.1.0-preview.2 or later.
 
 - **Live** (`tests/integration/test_live.py`): the same harness against a real
   tailnet and the real `tailscale` CLI. [`live.yml`](.github/workflows/live.yml)
@@ -199,7 +205,7 @@ newest Rex preview.
   LIVE_TAILNET=1 python3 -m unittest discover -s tests/integration -p 'test_live.py' -v
   ```
 
-`sh tests/test_install.sh` tests the installer. `tests/ci/install-rex.sh`
+`make install-test` tests the installer. `tests/ci/install-rex.sh`
 downloads a pinned or current Rex and checks its sha256.
 
 ## Not affiliated
