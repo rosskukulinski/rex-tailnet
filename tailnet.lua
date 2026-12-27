@@ -205,7 +205,22 @@ local function path_of(p)
   return "idle", "dim"
 end
 
+-- What to say when Tailscale's backend isn't running, or nil when it is, or
+-- when the status doesn't have a state.
+local BACKEND_MESSAGES = {
+  NeedsLogin = "Tailscale is logged out (NeedsLogin). Run `tailscale up` on this machine.",
+  Stopped = "Tailscale is stopped (Stopped). Run `tailscale up` on this machine.",
+  Starting = "Tailscale is starting (Starting).",
+  NeedsMachineAuth = "This device needs an admin's approval to join the tailnet (NeedsMachineAuth).",
+}
+
+local function backend_message(state)
+  if type(state) ~= "string" or state == "" or state == "Running" then return nil end
+  return BACKEND_MESSAGES[state] or ("Tailscale isn't ready (" .. state .. ").")
+end
+
 local function build_peers(self, st)
+  local self_online = backend_message(st.BackendState) == nil
   local prev = self.cache.peers_by_id or {}
   local rows, by_id = {}, {}
   local function add(id, p, is_self)
@@ -223,7 +238,7 @@ local function build_peers(self, st)
       name = dns ~= "" and short_name(dns) or tostring(p.HostName or "?"),
       dns = dns, hostname = p.HostName, os = p.OS or "",
       ips = p.TailscaleIPs or {}, owner = owner_of(st, p),
-      online = is_self or p.Online == true, active = p.Active == true,
+      online = p.Online == true, active = p.Active == true,
       last_seen = parse_time(p.LastSeen),
       rx = rx, tx = tx, hist = hist,
       tags = p.Tags or {},
@@ -231,7 +246,7 @@ local function build_peers(self, st)
       exit_node = p.ExitNode == true, exit_option = p.ExitNodeOption == true,
       cur_addr = p.CurAddr, relay = p.Relay,
     }
-    if is_self then r.path, r.path_style = "this device", "self"
+    if is_self then r.online, r.path, r.path_style = self_online, "this device", "self"
     else r.path, r.path_style = path_of(p) end
     rows[#rows + 1] = r
     by_id[id] = r
@@ -400,8 +415,8 @@ local function refresh(self)
     if not res.ok or not ok or type(st) ~= "table" then
       self.cache.error = "tailscale status failed: " .. trim(res.stderr ~= "" and res.stderr or res.stdout)
     else
-      self.cache.error = nil
       build_peers(self, st)
+      self.cache.error = backend_message(self.cache.backend)
       if not self.cache.probed then probe_rex(self) end
     end
     self:redraw()
@@ -416,7 +431,7 @@ local function visible(self)
   local out = {}
   for _, r in ipairs(self.cache.peers or {}) do
     local keep = true
-    if not self.state.show_offline and not r.online then keep = false end
+    if not self.state.show_offline and not r.online and not r.self then keep = false end
     if self.state.rex_only and rex_of(self, r) == "" then keep = false end
     if keep and f ~= "" then
       local hay = (r.name .. " " .. r.dns .. " " .. r.os .. " " .. r.owner .. " " .. table.concat(r.ips, " ") .. " " .. table.concat(r.tags, " ")):lower()
@@ -620,7 +635,7 @@ local function draw_table(self, frame, rows, idx)
     else dot = s.dim("○") end
     local name = r.self and s.self(r.name) or (r.online and r.name or s.dim(r.name))
     local path = r.path
-    if not r.online and r.last_seen then path = "offline " .. ago(now() - r.last_seen) end
+    if not r.online and not r.self and r.last_seen then path = "offline " .. ago(now() - r.last_seen) end
     local pst = s[r.path_style] or s.dim
     local rxv, rxs = rex_of(self, r)
     local row = { dot, name }
@@ -851,7 +866,7 @@ return {
   _internal = {
     short_name = short_name, human_bytes = human_bytes, ago = ago, sparkline = sparkline,
     endpoint_host = endpoint_host, owner_of = owner_of, path_of = path_of,
-    build_peers = build_peers, host_for = host_for, rex_of = rex_of,
+    backend_message = backend_message, build_peers = build_peers, host_for = host_for, rex_of = rex_of,
     visible = visible, selected = selected, move = move,
     layout_buttons = layout_buttons, demo_status = demo_status,
     ACTIONS = ACTIONS, BUTTONS = BUTTONS,

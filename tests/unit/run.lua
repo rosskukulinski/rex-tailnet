@@ -248,6 +248,34 @@ test("build_peers records traffic deltas across refreshes", function()
   eq(after.hist[1], 1000, "delta")
 end)
 
+test("backend_message explains each state that isn't running", function()
+  eq(T.backend_message("Running"), nil, "Running")
+  eq(T.backend_message(nil), nil, "missing")
+  eq(T.backend_message(""), nil, "empty")
+  eq(T.backend_message("NeedsLogin"), "Tailscale is logged out (NeedsLogin). Run `tailscale up` on this machine.")
+  eq(T.backend_message("Stopped"), "Tailscale is stopped (Stopped). Run `tailscale up` on this machine.")
+  eq(T.backend_message("Starting"), "Tailscale is starting (Starting).")
+  eq(T.backend_message("NeedsMachineAuth"),
+    "This device needs an admin's approval to join the tailnet (NeedsMachineAuth).")
+  eq(T.backend_message("InUseOtherUser"), "Tailscale isn't ready (InUseOtherUser).", "unknown")
+end)
+
+test("this device is online only when the backend runs or gives no state", function()
+  -- Self.Online is the opposite of what's expected, to show the state decides.
+  local function self_row(state, online)
+    local self = new_self()
+    self.state.show_offline = false
+    T.build_peers(self, { BackendState = state, Self = { HostName = "runner", Online = online } })
+    eq(names(T.visible(self)), "runner", "this device stays listed")
+    return by_name(self, "runner")
+  end
+  eq(self_row("Running", false).online, true, "Running")
+  eq(self_row(nil, false).online, true, "missing")
+  for _, state in ipairs({ "NeedsLogin", "Stopped", "Starting", "NeedsMachineAuth", "InUseOtherUser" }) do
+    eq(self_row(state, true).online, false, state)
+  end
+end)
+
 test("visible sorts self, then online by name, then offline by recency", function()
   local self = fixture_self()
   eq(names(T.visible(self)), "runner,build-01,edge,nas,studio,studio-rex,bob-laptop,old-ipad")
