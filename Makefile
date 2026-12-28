@@ -3,6 +3,7 @@
 #
 #   make test                       everything below except coverage
 #   make unit LUA=lua5.1            one interpreter; default: those installed
+#   make unit SEED=42               another seed for the property tests
 #   make integration JOBS=2         at most 2 test classes at a time
 #   make integration REX_BIN=...    a Rex you have, instead of downloading one
 
@@ -26,7 +27,10 @@ lint:
 
 unit:
 	@test -n "$(strip $(LUA))" || { echo "make unit: needs lua5.1 or luajit" >&2; exit 1; }
-	@set -e; for l in $(LUA); do echo "$$l tests/unit/run.lua"; $$l tests/unit/run.lua; done
+	@set -e; for l in $(LUA); do \
+	  echo "$$l tests/unit/run.lua"; $$l tests/unit/run.lua; \
+	  echo "$$l tests/unit/properties.lua $(SEED)"; $$l tests/unit/properties.lua $(SEED); \
+	done
 
 install-test:
 	sh tests/test_install.sh
