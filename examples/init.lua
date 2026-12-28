@@ -28,7 +28,7 @@ rex.action{
       -- Run from outside any session, such as Rex for iOS's session list.
       ok, err = rex.session.create{
         label = "Tailnet",
-        initial_windows = { { label = "Tailnet", layout = layout } },
+        initial_windows = { { window_label = "Tailnet", layout = layout } },
       }
     end
     if not ok then error(err) end
