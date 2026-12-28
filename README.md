@@ -184,8 +184,8 @@ downloads Rex 1.1.0-preview.3 to `.rex/`, and nothing else uses the network.
 
 - **Integration** (`tests/integration/test_plugin.py`): the plugin in a real,
   headless Rex server, driven the way a client drives it. Tests send key
-  presses and taps, and read the screen back as text. Fake `tailscale`, `curl`
-  and `rex` programs (`tests/fakes`) serve a fixture tailnet, so it needs no
+  presses and taps, and read the screen back as text. Fake `tailscale`, `curl`,
+  `rex` and `ssh` programs (`tests/fakes`) serve a fixture tailnet, so it needs no
   network. A second Rex server stands in for a remote Rex host. CI runs it on
   Linux and macOS against Rex 1.1.0-preview.2, preview.3 and the newest
   preview.

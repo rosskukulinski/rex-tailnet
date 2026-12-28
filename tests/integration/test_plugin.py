@@ -7,7 +7,8 @@ state directories:
 - a second, plain server stands in for another Rex host.
 
 The plugin is pointed at fake tailscale, curl and rex programs (tests/fakes)
-through its block options, and the fakes serve tests/fixtures/status.json.
+through its block options, and the fakes serve tests/fixtures/status.json. A
+fake ssh (tests/fakes/bin) comes first on the PATH of the shells it opens.
 So the tests need no tailnet and no network, and run on a stock GitHub runner.
 
 Tests drive blocks the way a client does, and read what they draw:
@@ -131,10 +132,19 @@ def setUpModule():
         f.write("nas\n")
     S["fakes"] = fakes
 
+    # Splits run `ssh` by name through the account's login shell, and macOS's
+    # /etc/zprofile and /etc/profile put /usr/bin first on PATH. So the fake ssh
+    # goes on PATH in the profiles read after those, in a home of its own.
+    home = os.path.join(d, "home")
+    os.makedirs(home)
+    for profile in (".profile", ".zprofile"):
+        with open(os.path.join(home, profile), "w") as f:
+            f.write(f'PATH="{fakes}/bin:$PATH"\nexport PATH\n')
+
     empty = os.path.join(d, "empty.lua")
     open(empty, "w").close()
     S["proc2"], S["sock2"], S["log2"] = start_server("host2", empty, {"REX_TEST_MARKER": "second-server"})
-    S["proc"], S["sock"], S["log"] = start_server("main", S["init"])
+    S["proc"], S["sock"], S["log"] = start_server("main", S["init"], {"HOME": home})
 
     # The second server is a Rex host that the fixture's build-01 matches by label.
     api("hosts.put", {"host": {"label": "build-01", "endpoints": [S["sock2"]]}})
@@ -561,17 +571,18 @@ class TestOpening(RexTailnetTest):
             time.sleep(0.2)
         self.assertIsNotNone(ssh, "no ssh block")
         self.assertEqual(ssh["flavor"], "com.superlogical.terminal.shell")
-        # The fixture's names don't resolve, so ssh fails, and says which host it
-        # tried. That shows the split ran `ssh studio`.
+        # The fake ssh prints its arguments and waits. Rex closes the block of a
+        # command that takes more than about half a second to fail, as the real
+        # ssh does when a name lookup is slow, perhaps before this reads it.
         rex("block", "call", "-b", ssh["block_id"], "resize", '{"columns":100,"rows":6}')
         deadline = time.time() + 10
         out = ""
         while time.time() < deadline:
             out = json.loads(rex("block", "call", "-b", ssh["block_id"], "format", "{}"))["content"]
-            if "studio" in out:
+            if "fake ssh: " in out:
                 break
             time.sleep(0.3)
-        self.assertRegex(out, r"ssh: .*studio", out)
+        self.assertIn("fake ssh: [studio]", out)
 
     def test_r_opens_a_shell_on_a_rex_host(self):
         b = self.open()

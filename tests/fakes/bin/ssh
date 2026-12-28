@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for ssh in the splits that the plugin opens. Prints its arguments and
+# then waits, so that the split stays open for a test to read. It's in its own
+# directory because that directory goes on PATH, where the other fakes shouldn't.
+echo "fake ssh: [$*]"
+exec cat

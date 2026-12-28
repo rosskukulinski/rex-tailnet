@@ -42,7 +42,8 @@ make test
   version, get it with `tests/ci/install-rex.sh 1.1.0-preview.2 /tmp/rex-p2`,
   which prints the binary's path, and pass that as `REX_BIN`.
 - The suite needs no tailnet or network: each class starts two throwaway Rex
-  servers under `/tmp/rt*` with fake `tailscale`, `curl` and `rex` programs.
+  servers under `/tmp/rt*` with fake `tailscale`, `curl`, `rex` and `ssh`
+  programs.
   `JOBS` sets how many classes run at once (default: half the CPUs). The tests
   have fixed sleeps, so try `make integration JOBS=1` before you call a failure
   real. To run one test:
