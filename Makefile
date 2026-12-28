@@ -22,7 +22,7 @@ endif
 test: lint unit install-test integration
 
 lint:
-	shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex
+	shellcheck install.sh tests/test_install.sh tests/ci/install-rex.sh tests/unit/coverage.sh tests/fakes/curl tests/fakes/rex tests/fakes/bin/ssh
 
 unit:
 	@test -n "$(strip $(LUA))" || { echo "make unit: needs lua5.1 or luajit" >&2; exit 1; }
